@@ -1,12 +1,13 @@
 from contextlib import asynccontextmanager
 from decimal import Decimal
 
-from fastapi import Depends, FastAPI, HTTPException, Query, status
+from fastapi import Depends, FastAPI, HTTPException, Query, Response, status
 from fastapi.middleware.cors import CORSMiddleware
 from sqlalchemy.orm import Session
 
 from app import crud
 from app.database import get_db, init_db
+from app.export import orders_to_csv
 from app.models import OrderStatus
 from app.schemas import OrderCreate, OrderList, OrderOut, OrderStatusUpdate, Stats
 from app.security import require_api_key
@@ -75,6 +76,16 @@ def list_orders(
     value = status_filter.value if status_filter else None
     items, total = crud.list_orders(db, status=value, limit=limit, offset=offset)
     return OrderList(items=items, total=total, limit=limit, offset=offset)
+
+
+@app.get("/api/v1/orders/export.csv", tags=["orders"], dependencies=[auth])
+def export_orders_csv(db: Session = Depends(get_db)) -> Response:
+    items, _ = crud.list_orders(db, limit=10000)
+    return Response(
+        content=orders_to_csv(items),
+        media_type="text/csv; charset=utf-8",
+        headers={"Content-Disposition": 'attachment; filename="orders.csv"'},
+    )
 
 
 @app.get(
